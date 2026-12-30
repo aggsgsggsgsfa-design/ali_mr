@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ali MR</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#07110d" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #123326 0%, #07110d 70%, #030706 100%);
+      color: #eafaf2; font-family: system-ui, -apple-system, sans-serif;
+      touch-action: none; user-select: none;
+    }
+    .lobby {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px; padding: 24px; z-index: 20;
+    }
+    .glass {
+      background: rgba(16, 36, 28, 0.58);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(130, 255, 200, 0.22);
+      border-radius: 20px; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+    }
+    h1 { font-size: 2rem; letter-spacing: 1px; }
+    .sub { color: #9fd6be; font-size: 0.95rem; text-align: center; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    button {
+      cursor: pointer; border: 1px solid rgba(130, 255, 200, 0.35);
+      background: rgba(24, 68, 50, 0.75); color: #fff;
+      padding: 12px 20px; border-radius: 14px; font-size: 1rem; font-weight: 600;
+    }
+    button:active { transform: scale(0.97); }
+    .xr-stage { position: fixed; inset: 0; display: none; }
+    .xr-stage.active { display: flex; }
+    .eye {
+      position: relative; flex: 1; height: 100%; overflow: hidden;
+      perspective: 900px; border-right: 1px solid rgba(255,255,255,0.06);
+    }
+    .eye:last-child { border-right: none; }
+    .world {
+      position: absolute; inset: -25%; transform-style: preserve-3d;
+      transition: transform 0.06s linear;
+    }
+    .tree {
+      position: absolute; bottom: 12%; width: 18px; border-radius: 999px;
+      background: linear-gradient(to top, #050a08, #143628);
+      box-shadow: 0 0 24px rgba(0, 255, 165, 0.08);
+    }
+    .hud {
+      position: relative; z-index: 5; width: 100%; height: 100%;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 16px;
+    }
+    .apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 420px; margin: auto; }
+    .app-link {
+      text-decoration: none; color: #eafff5; text-align: center;
+      padding: 12px; border-radius: 14px; font-size: 0.9rem;
+      background: rgba(10, 28, 22, 0.72); border: 1px solid rgba(130, 255, 200, 0.25);
+    }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pill { font-size: 0.8rem; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,0.45); }
+    video#cam {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; opacity: 0; pointer-events: none; z-index: 1;
+    }
+    video#cam.on { opacity: 0.35; }
+  </style>
+</head>
+<body>
+  <video id="cam" autoplay playsinline muted></video>
+
+  <section class="lobby glass" id="lobby">
+    <h1>Ali MR</h1>
+    <p class="sub">غابة داكنة • عرض مزدوج SBS • 6DoF محاكى</p>
+    <div class="actions">
+      <button id="btnMobile">دخول موبايل</button>
+      <button id="btnVR">دخول نظارة (SBS)</button>
+      <button id="btnAR">تشغيل AR بالكاميرا</button>
+    </div>
+  </section>
+
+  <main class="xr-stage" id="stage"></main>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const lobby = document.getElementById('lobby');
+    const cam = document.getElementById('cam');
+
+    function buildEye(showExit) {
+      const eye = document.createElement('div');
+      eye.className = 'eye';
+      const world = document.createElement('div');
+      world.className = 'world';
+
+      for (let i = 0; i < 18; i++) {
+        const t = document.createElement('div');
+        t.className = 'tree';
+        t.style.left = ((i * 5.8) % 96) + '%';
+        t.style.height = (28 + (i % 5) * 14) + '%';
+        t.style.opacity = (0.35 + (i % 4) * 0.18).toFixed(2);
+        world.appendChild(t);
+      }
+
+      const hud = document.createElement('div');
+      hud.className = 'hud';
+      hud.innerHTML = `
+        <div class="topbar">
+          <span class="pill">Ali MR • 6DoF</span>
+          ${showExit ? '<button type="button" data-exit>خروج</button>' : '<span class="pill">SBS</span>'}
+        </div>
+        <div class="apps">
+          <a class="app-link" href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>
+          <a class="app-link" href="https://www.roblox.com" target="_blank" rel="noopener">Roblox</a>
+          <a class="app-link" href="https://chatgpt.com" target="_blank" rel="noopener">ChatGPT</a>
+          <a class="app-link" href="https://gemini.google.com" target="_blank" rel="noopener">Gemini</a>
+        </div>
+        <div class="topbar">
+          <span class="pill" id="posLabel">X:0 Y:0</span>
+          <button type="button" data-sbs>تبديل SBS</button>
+        </div>
+      `;
+      eye.appendChild(world);
+      eye.appendChild(hud);
+      return eye;
+    }
+
+    let sbsMode = false;
+    function renderStage() {
+      stage.innerHTML = '';
+      const count = sbsMode ? 2 : 1;
+      for (let i = 0; i < count; i++) stage.appendChild(buildEye(i === 0));
+      stage.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => {
+        stage.classList.remove('active');
+        lobby.style.display = 'flex';
+      });
+      stage.querySelectorAll('[data-sbs]').forEach(b => b.onclick = () => {
+        sbsMode = !sbsMode;
+        renderStage();
+      });
+    }
+
+    function enter(mode) {
+      sbsMode = mode === 'vr';
+      lobby.style.display = 'none';
+      stage.classList.add('active');
+      renderStage();
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    }
+
+    document.getElementById('btnMobile').onclick = () => enter('mobile');
+    document.getElementById('btnVR').onclick = () => enter('vr');
+    document.getElementById('btnAR').onclick = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        cam.srcObject = stream;
+        cam.classList.add('on');
+        enter('mobile');
+      } catch {
+        alert('تعذر فتح الكاميرا — تأكد من صلاحية الكاميرا وفتح الصفحة عبر HTTPS.');
+      }
+    };
+
+    let rx = 0, ry = 0, lx = 0, ly = 0;
+    window.addEventListener('pointerdown', e => { lx = e.clientX; ly = e.clientY; });
+    window.addEventListener('pointermove', e => {
+      if (!stage.classList.contains('active') || e.buttons === 0) return;
+      ry += (e.clientX - lx) * 0.12;
+      rx -= (e.clientY - ly) * 0.12;
+      lx = e.clientX; ly = e.clientY;
+      applyTransform();
+    });
+
+    window.addEventListener('deviceorientation', e => {
+      if (!stage.classList.contains('active') || e.gamma == null) return;
+      ry = e.gamma * 0.45;
+      rx = (e.beta - 45) * 0.35;
+      applyTransform();
+    });
+
+    function applyTransform() {
+      stage.querySelectorAll('.world').forEach(w => {
+        w.style.transform = `translate3d(${-ry * 1.4}px, ${rx * 1.2}px, 0) rotateY(${ry * 0.35}deg) rotateX(${rx * 0.35}deg)`;
+      });
+      stage.querySelectorAll('#posLabel').forEach(p => {
+        p.textContent = `X:${ry.toFixed(0)} Y:${rx.toFixed(0)}`;
+      });
+    }
+  </script>
+</body>
+</html>
